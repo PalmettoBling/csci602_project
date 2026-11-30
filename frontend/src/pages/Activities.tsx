@@ -226,7 +226,8 @@ export default function Activities() {
       )}
 
       {state.status === 'ready' && state.activities.length > 0 && (
-        <table className="table">
+          <div className="table-container">
+            <table className="table">
           <thead>
             <tr>
               <th>Date</th>
@@ -305,7 +306,8 @@ export default function Activities() {
               </tr>
             ))}
           </tbody>
-        </table>
+            </table>
+          </div>
       )}
     </div>
   )

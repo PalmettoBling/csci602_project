@@ -80,7 +80,12 @@ export default function ActivityWeather({ userId, activityId, activityDate, weat
           </small>
         </div>
       ) : <span className="muted">No weather attached. </span>}
-      <button type="button" onClick={() => setEditing(!editing)} disabled={busy}>
+      <button
+          className="button button-small button-secondary"
+          type="button"
+          onClick={() => setEditing(!editing)}
+          disabled={busy}
+      >
         {editing ? 'Cancel' : weather ? 'Change weather details' : 'Attach historical weather'}
       </button>
       {editing && (
@@ -109,7 +114,9 @@ export default function ActivityWeather({ userId, activityId, activityDate, weat
             <input aria-label="Longitude" type="number" min="-180" max="180" step="any" required value={longitude}
               onChange={(event) => setLongitude(event.target.value)} disabled={busy} />
           </label>
-          <button type="submit" disabled={busy}>{busy ? 'Loading weather...' : 'Save weather'}</button>
+          <button className="button button-small" type="submit" disabled={busy}>
+            {busy ? 'Loading weather...' : 'Save weather'}
+          </button>
         </form>
       )}
       {error && <p className="banner banner-error" role="alert">{error}</p>}
