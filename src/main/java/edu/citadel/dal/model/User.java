@@ -1,19 +1,34 @@
 package edu.citadel.dal.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 
 @Entity
 @Table(name = "users")
+@Schema(
+        name = "User",
+        description = """
+                A registered account, as nested inside each activity the GET \
+                routes return. The password hash is excluded from serialization \
+                and so never appears here; UserResponse is what the auth routes \
+                answer with.""",
+        example = """
+                {"id":7,"name":"Avery Shaw","username":"trailrunner42",\
+                "email":"avery.shaw@example.com"}""")
 public class User {
 
+    @Schema(description = "Database id of the account.", example = "7")
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Schema(description = "The user's display name.", example = "Avery Shaw")
     @Column(nullable = false)
     private String name;
 
+    @Schema(description = "The registered email address.", example = "avery.shaw@example.com",
+            format = "email")
     @Column(nullable = false, unique = true)
     private String email;
 
@@ -23,6 +38,10 @@ public class User {
      * ux_users_username_lower rather than by a plain column constraint, so it is
      * deliberately not declared unique here.
      */
+    @Schema(description = """
+            The login name, or null for a row created before credentials \
+            existed. Such an account cannot be logged into.""",
+            example = "trailrunner42", nullable = true)
     @Column(length = 50)
     private String username;
 

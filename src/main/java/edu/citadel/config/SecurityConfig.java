@@ -44,9 +44,15 @@ public class SecurityConfig {
      * /health and /info return a fixed string and static info.app.* values, and
      * health.feature asserts both answer unauthenticated. /health is also the
      * healthCheckPath in render.yaml.
-     * The springdoc paths serve the API documentation UI, and are disabled
-     * outright in the render profile (see application-render.yaml) so they are
-     * reachable in development and CI but not on the public deployment.
+     * The three springdoc paths serve the API documentation: /v3/api-docs/**
+     * is the OpenAPI JSON, /swagger-ui.html is the entry point springdoc
+     * redirects from, and /swagger-ui/** is the UI's own static bundle. Swagger
+     * UI has to fetch the document before anybody has a token, so all three
+     * answer anonymously in every profile, render included (Iteration 3 turned
+     * them back on there). Permitting them publishes a description of the API
+     * and nothing more: every route they describe still falls under the rules
+     * below, and the document is generated from annotations, so no
+     * configuration value can reach it.
      * /error is Boot's internal error forward: the security filter also runs on
      * ERROR dispatches, so without it a genuine 500 raised inside an
      * authenticated handler would reach the client as a confusing 401.
@@ -69,9 +75,12 @@ public class SecurityConfig {
             "/info",
             "/swagger-ui.html",
             "/swagger-ui/**",
+            // The bare path is the document; the wildcard also covers
+            // /v3/api-docs/swagger-config, which the UI fetches first.
+            // /swagger-resources/** is deliberately gone -- springdoc 3.x does
+            // not serve it, so that entry only ever permitted a 404.
             "/v3/api-docs",
             "/v3/api-docs/**",
-            "/swagger-resources/**",
             "/error"
     };
 

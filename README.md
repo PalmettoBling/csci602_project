@@ -58,7 +58,7 @@ On Windows PowerShell, run `.\mvnw.cmd spring-boot:run`.
 
 The API listens on http://localhost:5001.
 
-Swagger UI is at http://localhost:5001/swagger-ui/index.html; health and application information are available at `/health` and `/info`.
+Swagger UI is at http://localhost:5001/swagger-ui.html and the OpenAPI document it reads is at http://localhost:5001/v3/api-docs; see [API documentation](#api-documentation) for how to authorize a token there. Health and application information are available at `/health` and `/info`.
 
 ### 4. Start the frontend
 
@@ -178,6 +178,62 @@ Validation failures and malformed JSON return `400` in the shared error envelope
 }
 ```
 
+## API documentation
+
+Every endpoint is described by an OpenAPI 3 document generated from the
+controllers and DTOs themselves, so the documentation cannot drift away from the
+code: a route that is added, renamed or removed changes the document with no
+separate file to maintain. `SwaggerDocumentationTest` asks Spring what is mapped
+and fails the build if any endpoint is missing a summary, a description or a
+documented response.
+
+**12 operations** are documented, across five tags:
+
+| Tag | Operations |
+|---|---|
+| Status | `GET /health`, `GET /info` |
+| Verification | `GET /verification` |
+| Authentication | `POST /auth/register`, `POST /auth/login` |
+| Activities | `GET`, `POST` `/users/{userId}/activities`; `GET /users/{userId}/activities/search`; `GET /users/{userId}/activity-types`; `PUT`, `DELETE` `/users/{userId}/activities/{activityId}` |
+| Activity weather | `POST /users/{userId}/activities/{activityId}/weather` |
+
+### Opening Swagger UI
+
+**Locally**, start the backend and open:
+
+- Swagger UI — <http://localhost:5001/swagger-ui.html>
+- OpenAPI JSON — <http://localhost:5001/v3/api-docs>
+
+**On Render**, the same two paths hang off the Web Service origin:
+
+- `https://<your-api-service>.onrender.com/swagger-ui.html`
+- `https://<your-api-service>.onrender.com/v3/api-docs`
+
+Substitute the Web Service origin Render assigned (the same value
+`VITE_API_BASE_URL` points at). Both paths are enabled in every profile,
+including `render`.
+
+### Authorizing with a token
+
+The five public routes — `/health`, `/info`, `/verification` and both
+`/auth/**` routes — answer straight from **Try it out**. The seven routes under
+`/users/{userId}` need a token first:
+
+1. Expand **POST /auth/login**, press **Try it out**, and send a username and
+   password. Register first with **POST /auth/register** if there is no account
+   yet.
+2. Copy the `token` from the response, and note the `userId` beside it.
+3. Press the **Authorize** button at the top right, paste the token into the
+   `bearerAuth` field, and press **Authorize**, then **Close**. Paste the raw
+   token only — Swagger UI adds the `Bearer ` prefix itself, and including it
+   produces a `401`.
+4. Use that `userId` as the `{userId}` path parameter. A token is only valid for
+   its own user: asking for a different id answers `403`, not an empty list.
+
+Tokens expire one hour after they are issued, so a long session eventually needs
+step 1 again. A padlock on an operation means it requires `bearerAuth`; the
+public five deliberately show no padlock.
+
 ## Security model
 
 The API is deployed publicly, so every route is either on a short public
@@ -223,10 +279,22 @@ in `application.yaml`, and again in `application-render.yaml`. Error bodies carr
 only messages written in this codebase; the `fields` map of a `400` names the
 request fields that failed validation and never their values.
 
-**API documentation.** springdoc is enabled for local development and CI but
-disabled in the `render` profile (`springdoc.api-docs.enabled: false`,
-`springdoc.swagger-ui.enabled: false`), so the public deployment does not publish
-a map of its own routes.
+**API documentation.** springdoc is enabled in every profile, the public
+deployment included, and exactly three paths are on the public allowlist:
+`/swagger-ui.html`, `/swagger-ui/**` and `/v3/api-docs/**`. Swagger UI has to
+fetch the document before anyone holds a token, so those cannot require one.
+
+This reverses the Iteration 2 hardening decision, which switched both flags off
+in the `render` profile so the deployment would not publish a map of its own
+routes. The trade is deliberate, and the documentation is a description of the
+API rather than a way into it: every documented route still demands a valid
+token and still rejects a `{userId}` that is not the token subject.
+`SwaggerDocumentationTest` asserts that directly — all seven protected routes
+are re-checked for their `401`, the removed `/users`, `/activities` and
+`/account/**` families are re-checked for theirs, and the published document is
+swept for the JWT signing secret, the datasource credentials, BCrypt hashes and
+JDBC connection strings. The document is generated from annotations, so no
+configuration value is reachable by it in the first place.
 
 **CORS.** One source of truth: `security.cors.allowed-origins`, which the
 `render` profile fills from the `FRONTEND_ORIGIN` environment variable. No route
@@ -277,6 +345,17 @@ A database-independent activity HTTP contract test can be run with:
 ```sh
 ./mvnw -Dtest=UserActivityEndpointsUnitTest test
 ```
+
+The OpenAPI document can be checked on its own with:
+
+```sh
+./mvnw -Dtest=SwaggerDocumentationTest test
+```
+
+That one asserts the document is reachable without a token, that every mapped
+endpoint appears in it with a summary and documented responses, that the
+`bearerAuth` scheme is declared, and that publishing it did not make any other
+route public or disclose a credential.
 
 JaCoCo writes its report to `target/site/jacoco/index.html`.
 

@@ -14,11 +14,23 @@ security:
   cors:
     allowed-origins: ${FRONTEND_ORIGIN}
 springdoc:
-  # The API documentation is a development and CI convenience. On the public
-  # Render deployment it would hand an anonymous caller a full map of every
-  # route and schema, so both the JSON and the UI are switched off here. The
-  # base profile leaves them on, so local work and the ghci build are unchanged.
+  # Iteration 3 deliberately turns the documentation back on here. The security
+  # hardening pass had switched both flags off so the public deployment would
+  # not hand an anonymous caller a map of its own routes; the course deliverable
+  # asks for a reachable Swagger UI on the deployed API, so that trade is taken
+  # knowingly.
+  #
+  # What is published is a description of the API, never a way into it. Only
+  # /swagger-ui.html, /swagger-ui/** and /v3/api-docs/** are anonymous
+  # (SecurityConfig.PUBLIC_PATHS); every documented route still demands a valid
+  # token and still rejects a {userId} that is not the token subject. The
+  # document carries no credential either -- it is generated from controller and
+  # DTO annotations, so no configuration value, datasource property or signing
+  # key can reach it, and SwaggerDocumentationTest asserts exactly that against
+  # the live /v3/api-docs response.
   api-docs:
-    enabled: false
+    enabled: true
+    path: /v3/api-docs
   swagger-ui:
-    enabled: false
+    enabled: true
+    path: /swagger-ui.html
