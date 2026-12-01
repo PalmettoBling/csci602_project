@@ -14,6 +14,7 @@ export default function Layout() {
           </NavLink>
           <NavLink to="/about">About</NavLink>
           {session !== null && <NavLink to="/activities">Activities</NavLink>}
+          {session !== null && <NavLink to="/profile">Profile</NavLink>}
         </div>
 
         <div className="nav-session">

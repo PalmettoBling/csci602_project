@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -154,11 +155,56 @@ class CrossUserAccessTest {
     // ------------------------------- A addressing B's path: 403 before dispatch
 
     @ParameterizedTest
-    @ValueSource(strings = {"/activities", "/activities/search", "/activity-types"})
+    // The empty suffix is B's profile itself (GET /users/{B}), added with user
+    // CRUD. It is covered by the same /users/{userId}/** rule as the others --
+    // PathPattern matches a trailing /** against zero segments too -- and this
+    // is the assertion that proves it rather than assuming it.
+    @ValueSource(strings = {"", "/activities", "/activities/search", "/activity-types"})
     @DisplayName("A reading B's path is forbidden")
     void readingAnotherUsersPathIsForbidden(String route) throws Exception {
         mvc.perform(asA(get(pathB() + route))).andExpect(status().isForbidden());
         assertUsersBRowUnchanged();
+        assertUsersBAccountUnchanged();
+    }
+
+    @Test
+    @DisplayName("A replacing B's profile is forbidden")
+    void updatingAnotherUsersProfileIsForbidden() throws Exception {
+        mvc.perform(asA(put(pathB())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name":"Hijacked","username":"hijacked","email":"hijacked@example.test"}
+                        """)))
+                .andExpect(status().isForbidden());
+
+        assertUsersBAccountUnchanged();
+        assertUsersBRowUnchanged();
+    }
+
+    @Test
+    @DisplayName("A deleting B's account is forbidden, and takes nothing with it")
+    void deletingAnotherUsersAccountIsForbidden() throws Exception {
+        mvc.perform(asA(delete(pathB()))).andExpect(status().isForbidden());
+
+        // The cascade on activities.user_id makes this the most destructive
+        // request in the suite if the ownership rule ever stopped applying, so
+        // both B's account and B's activity are re-read afterwards.
+        assertTrue(users.findById(userB.getId()).isPresent(), "B's account must still exist");
+        assertUsersBAccountUnchanged();
+        assertUsersBRowUnchanged();
+    }
+
+    @Test
+    @DisplayName("A reading B's profile discloses nothing about B")
+    void aForbiddenProfileReadLeaksNothing() throws Exception {
+        String body = mvc.perform(asA(get(pathB())))
+                .andExpect(status().isForbidden())
+                .andReturn().getResponse().getContentAsString();
+
+        assertFalse(body.contains(userB.getEmail()),
+                "the 403 must not disclose B's email address");
+        for (String prefix : new String[]{"$2a$", "$2b$", "$2y$"}) {
+            assertFalse(body.contains(prefix), "the 403 must not contain a hash");
+        }
     }
 
     @Test
@@ -277,6 +323,23 @@ class CrossUserAccessTest {
                 .andExpect(status().isNoContent());
 
         assertUsersBRowUnchanged();
+    }
+
+    /**
+     * Re-reads B's account and asserts the profile routes left it alone.
+     *
+     * <p>Separate from {@link #assertUsersBRowUnchanged()} because the two
+     * answer different questions: that one proves no activity moved, this one
+     * proves no profile field was rewritten and no credential was cleared.
+     */
+    private void assertUsersBAccountUnchanged() {
+        User stored = users.findById(userB.getId()).orElse(null);
+
+        assertNotNull(stored, "B's account must still exist");
+        assertEquals(userB.getName(), stored.getName(), "B's name must be untouched");
+        assertEquals(userB.getEmail(), stored.getEmail(), "B's email must be untouched");
+        assertEquals(userB.getUsername(), stored.getUsername(),
+                "B's username must be untouched");
     }
 
     /**

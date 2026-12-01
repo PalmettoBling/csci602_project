@@ -7,6 +7,7 @@ import Activities from './pages/Activities'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import NotFound from './pages/NotFound'
+import Profile from './pages/Profile'
 import Register from './pages/Register'
 
 function App() {
@@ -22,6 +23,7 @@ function App() {
           {/* Everything nested here needs a valid session. */}
           <Route element={<RequireAuth />}>
             <Route path="/activities" element={<Activities />} />
+            <Route path="/profile" element={<Profile />} />
           </Route>
 
           <Route path="*" element={<NotFound />} />
