@@ -71,6 +71,7 @@ class NoSecretDisclosureTest {
     @Autowired JwtProperties jwtProperties;
     @Autowired FilterChainProxy springSecurityFilterChain;
     @Autowired WebApplicationContext context;
+    @Autowired org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 
     private MockMvc mvc;
     private User user;
@@ -90,7 +91,15 @@ class NoSecretDisclosureTest {
         username = "sweep_" + unique;
         password = "correct-horse-battery-" + unique;
 
-        user = users.save(new User("Sweep user", UUID.randomUUID() + "@example.com"));
+        // Given real credentials, so the profile routes added with user CRUD are
+        // read against a row that actually holds a hash. Without this the fixture
+        // user has a null password_hash and GET /users/{id} could not leak one
+        // even if it returned the entity -- the sweep would pass for the wrong
+        // reason.
+        User fixture = new User("Sweep user", UUID.randomUUID() + "@example.com");
+        fixture.setUsername(username + "_fixture");
+        fixture.setPasswordHash(passwordEncoder.encode(password));
+        user = users.save(fixture);
         createdUserIds.add(user.getId());
 
         Activity activity = activities.save(
@@ -153,6 +162,15 @@ class NoSecretDisclosureTest {
         bodies.put("GET history", perform(asUser(get(base + "/activities"))));
         bodies.put("GET search", perform(asUser(get(base + "/activities/search"))));
         bodies.put("GET activity-types", perform(asUser(get(base + "/activity-types"))));
+
+        // The profile routes added with user CRUD. GET is the route that reads
+        // the user row itself, so it is the one a hash would escape through if
+        // UserResponse were ever swapped for the entity.
+        bodies.put("GET profile", perform(asUser(get(base))));
+        bodies.put("PUT profile", perform(asUser(put(base)
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name":"Sweep Renamed","username":"%s","email":"%s"}
+                        """.formatted(username + "_p", username + "_p@example.test")))));
 
         // Owner-scoped writes.
         String created = perform(asUser(post(base + "/activities")

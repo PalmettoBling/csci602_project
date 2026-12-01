@@ -78,10 +78,13 @@ class SwaggerDocumentationTest {
      * quoted in the README and the CHANGELOG cannot drift from the code without
      * a test saying so.
      */
-    private static final int DOCUMENTED_OPERATION_COUNT = 12;
+    private static final int DOCUMENTED_OPERATION_COUNT = 15;
 
-    /** The seven user-scoped operations, which is every protected one. */
-    private static final int PROTECTED_OPERATION_COUNT = 7;
+    /**
+     * The ten user-scoped operations, which is every protected one: seven on
+     * the activity routes and the three profile routes added with user CRUD.
+     */
+    private static final int PROTECTED_OPERATION_COUNT = 10;
 
     /** Properties whose values must never appear in the published document. */
     private static final List<String> SECRET_PROPERTIES = List.of(
@@ -267,7 +270,8 @@ class SwaggerDocumentationTest {
         // because their field documentation is the deliverable.
         List<String> payloads = List.of("ActivityWriteRequest", "ActivityResponse",
                 "RegisterRequestBody", "LoginRequestBody", "AuthResponse", "UserResponse",
-                "WeatherRequest", "ActivityWeather", "ApiError", "Activity", "User");
+                "UserProfileRequest", "WeatherRequest", "ActivityWeather", "ApiError",
+                "Activity", "User");
 
         List<String> gaps = new ArrayList<>();
 
@@ -360,7 +364,10 @@ class SwaggerDocumentationTest {
             "POST,   /users/7/activities",
             "PUT,    /users/7/activities/41",
             "DELETE, /users/7/activities/41",
-            "POST,   /users/7/activities/41/weather"
+            "POST,   /users/7/activities/41/weather",
+            "GET,    /users/7",
+            "PUT,    /users/7",
+            "DELETE, /users/7"
     })
     @DisplayName("publishing the documentation did not make any route public")
     void protectedRoutesStillRequireAToken(String method, String path) throws Exception {

@@ -642,3 +642,61 @@
   margin-top: 8px;
   overflow-wrap: anywhere;
 }
+/* Iteration 3 - Profile page */
+
+/*
+ * The confirmation that a save landed. Paired with banner-error above rather
+ * than replacing it: a save can report either outcome, and the two must be
+ * distinguishable without reading the text.
+ */
+.banner-success {
+  color: #1a7f4b;
+  background: rgba(26, 127, 75, 0.08);
+  border-color: rgba(26, 127, 75, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  .banner-success {
+    color: #6ee7a8;
+    background: rgba(110, 231, 168, 0.12);
+    border-color: rgba(110, 231, 168, 0.3);
+  }
+}
+
+/*
+ * The delete-account card. Tinted and ruled so that the irreversible action is
+ * visibly separate from the ordinary edit form above it, rather than being one
+ * more button in the same block.
+ */
+.card-danger {
+  border-color: rgba(180, 35, 74, 0.35);
+  margin-top: 24px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .card-danger {
+    border-color: rgba(255, 139, 167, 0.35);
+  }
+}
+
+/*
+ * The form's action row and the delete confirmation both use .row-actions,
+ * which is laid out for a table cell. On a narrow screen the buttons and the
+ * confirmation prompt need to wrap instead of overflowing the card.
+ */
+.card .row-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 16px;
+}
+
+@media (max-width: 768px) {
+  .card .row-actions {
+    gap: 8px;
+  }
+
+  /* Full-width targets once they are stacked, so each is easy to hit. */
+  .card .row-actions .button:not(.button-small) {
+    flex: 1 1 100%;
+  }
+}

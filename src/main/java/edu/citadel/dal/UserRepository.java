@@ -16,4 +16,17 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByUsernameIgnoreCase(String username);
 
     boolean existsByEmailIgnoreCase(String email);
+
+    /**
+     * Uniqueness check for a profile edit: is this username taken by somebody
+     * other than the user being edited?
+     *
+     * <p>The {@code IdNot} clause is what makes re-saving a profile without
+     * touching the username succeed. Without it the user would collide with
+     * their own row and every edit would answer 409.
+     */
+    boolean existsByUsernameIgnoreCaseAndIdNot(String username, Long id);
+
+    /** The same exclusion, for the email address. */
+    boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);
 }

@@ -74,6 +74,14 @@ On Windows PowerShell, the same commands work. Open the Vite development URL pri
 
 For a frontend build served from a different host, set `VITE_API_BASE_URL` at build time to the API's base URL; the local development proxy is not included in production builds.
 
+Signed-in users get two pages, both gated by `RequireAuth` and both linked from
+the nav bar: **Activities** for the activity history and its add/edit/delete
+form, and **Profile** for viewing and editing the account (name, username,
+email) and deleting it behind a two-step confirmation. Deleting the account
+clears the stored token, which sends the user back to `/login` — the redirect
+falls out of the session state change rather than being pushed, the same way
+logging out works.
+
 ### 5. Windows Local Launcher (Alternative)
 
 If you have the ignored `run-local.local.ps1` helper and `src/main/resources/application-local.yaml` configured with your PostgreSQL credentials, run this from PowerShell:
@@ -108,12 +116,80 @@ Keep the launcher and local database profile untracked; neither should contain c
 ## Application features and API
 
 - `POST /auth/register` creates an account; `POST /auth/login` returns a JWT.
+- `GET /users/{userId}` returns the signed-in user's profile; `PUT` replaces it; `DELETE` removes the account. See [User CRUD](#user-crud).
 - `GET /users/{userId}/activities` lists a user's activities, newest first.
 - `GET /users/{userId}/activities/search` accepts optional `type`, `from`, and `to` filters. Dates use `yyyy-MM-dd` and are inclusive.
 - `GET /users/{userId}/activity-types` returns the activity types recorded for that user.
 - `/users/{userId}/**` requires a bearer JWT for that same user. Every other route except the public ones listed under [Security model](#security-model) requires a valid bearer token.
 
 For example, `GET /users/42/activities/search?type=Running&from=2026-10-01&to=2026-10-10` filters user 42's history by activity type and date range.
+
+### User CRUD
+
+`/users/{userId}` completes CRUD on the user entity. Create lives on
+`/auth/register`, because it is the one user operation that cannot require a
+token — there is no account to authenticate as yet. The other three are
+owner-scoped.
+
+| Operation | Route | Success | Notes |
+|---|---|---|---|
+| Create | `POST /auth/register` | `201` `UserResponse` | Public. Hashes the password with BCrypt. |
+| Read | `GET /users/{userId}` | `200` `UserResponse` | Returns `id`, `name`, `username`, `email` — never a password or hash. |
+| Update | `PUT /users/{userId}` | `200` `UserResponse` | Full replacement of `name`, `username`, `email`. |
+| Delete | `DELETE /users/{userId}` | `204` no body | Removes the account, its credentials, and all of its activities. |
+
+Ownership is enforced by exactly one rule, the same one that covers the activity
+routes: `SecurityConfig` matches `/users/{userId}/**` and requires the path id to
+equal the token subject. The trailing `/**` matches zero segments as well as
+many — Spring Security 7 uses `PathPattern`, not `AntPathMatcher` — so the bare
+`/users/{userId}` paths are already covered and adding them required no security
+change. Another account's id answers `403` before any handler runs, so these
+routes never return another user's data and cannot be walked to enumerate
+accounts.
+
+**What `PUT` can and cannot change.** All three fields are required on every
+call, because this is a replacement rather than a patch; values are trimmed
+before they are validated and stored. `username` and `email` are each unique
+across accounts, compared without regard to case, and taking one another account
+holds answers `409` in the shared error envelope. Resubmitting the values the
+account already has is not a conflict.
+
+The `id` cannot be changed — it comes from the path and the body has no field for
+it. The **password cannot be changed here either**: doing that safely means
+proving the caller knows the current password, and there is no route for that
+yet, so accepting a new password on a profile edit would let a stolen token lock
+the real owner out of their own account. A `PUT` leaves `password_hash`
+untouched, which `UserProfileEndpointsTest` asserts by logging in again
+afterwards with the original password.
+
+**What `DELETE` removes, and why one statement is enough.** The credentials are
+columns on the `users` row itself — `V4` added `username` and `password_hash`
+there rather than in a table of their own — and `activities.user_id` has carried
+`ON DELETE CASCADE` since `V3`. So deleting the user row takes the credentials
+and every activity (including the weather embedded in each activity row) with it.
+There is no `@OneToMany` on `User` and nothing deletes activities by hand: the
+foreign key does it, which is why a half-finished delete cannot leave orphaned
+rows. **No migration was needed for this** — the cascade already existed.
+
+**A token outlives the account it belonged to.** The API keeps no server-side
+session, so a JWT cannot be revoked; it stays validly signed until it expires.
+A request made with a deleted account's token therefore answers **`404`, not
+`401`**: the token still authenticates and still passes the ownership check, and
+it is the row that is gone. That is the same `404` an unknown id has always
+produced, so the behaviour is consistent across every route rather than a special
+case. Deleting the same account twice gives `204` and then `404`. Clients should
+discard the token on a successful delete — the React app clears the session,
+which sends the user to `/login`.
+
+Error responses use the same envelope as every other route:
+
+| Status | When |
+|---|---|
+| `400` | A required field is missing, the email is malformed, a value is too long, `userId` is not positive, or the body is not readable JSON. The `fields` map names each offending property. |
+| `401` | No token, or an expired, malformed or wrongly signed one. |
+| `403` | The token is valid but its subject is a different id than `{userId}`. |
+| `404` | No user with that id — including an account that has been deleted. |
+| `409` | The username or email is already held by another account. |
 
 ### Activity CRUD
 
@@ -187,13 +263,14 @@ separate file to maintain. `SwaggerDocumentationTest` asks Spring what is mapped
 and fails the build if any endpoint is missing a summary, a description or a
 documented response.
 
-**12 operations** are documented, across five tags:
+**15 operations** are documented, across six tags:
 
 | Tag | Operations |
 |---|---|
 | Status | `GET /health`, `GET /info` |
 | Verification | `GET /verification` |
 | Authentication | `POST /auth/register`, `POST /auth/login` |
+| User profile | `GET`, `PUT`, `DELETE` `/users/{userId}` |
 | Activities | `GET`, `POST` `/users/{userId}/activities`; `GET /users/{userId}/activities/search`; `GET /users/{userId}/activity-types`; `PUT`, `DELETE` `/users/{userId}/activities/{activityId}` |
 | Activity weather | `POST /users/{userId}/activities/{activityId}/weather` |
 
@@ -357,6 +434,20 @@ endpoint appears in it with a summary and documented responses, that the
 `bearerAuth` scheme is declared, and that publishing it did not make any other
 route public or disclose a credential.
 
+The user CRUD routes have their own suite:
+
+```sh
+./mvnw -Dtest=UserProfileEndpointsTest test
+```
+
+It covers the happy paths plus wrong user (`403`), missing token (`401`),
+unknown id (`404`), invalid body (`400`), duplicate email and username (`409`),
+and asserts no response from any of the three routes carries a password or a
+hash. It is deliberately not `@Transactional`: the delete cases have to prove
+the row really left the database and that the foreign key cascade took the
+user's activities with it, neither of which a rolled-back transaction could
+show. Cleanup removes only the exact ids it created.
+
 JaCoCo writes its report to `target/site/jacoco/index.html`.
 
 Frontend checks:
@@ -460,7 +551,7 @@ The `ghci` profile expects `testdb` on localhost:5433 with test-only credentials
 .\mvnw.cmd test "-Dspring.profiles.active=ghci" "-Dspring.datasource.url=jdbc:postgresql://localhost:55433/testdb" "-Dspring.datasource.username=admin" "-Dspring.datasource.password=admin"
 ```
 
-`mvnw test` generates `target/site/jacoco/index.html` and enforces **70% overall
+`mvnw test` generates `target/site/jacoco/index.html` and enforces **80% overall
 JaCoCo instruction coverage** (JaCoCo's bytecode-level statement coverage metric).
 No application packages are excluded from this threshold. GitHub Actions runs
 JUnit/Cucumber against its PostgreSQL service, uploads the HTML/XML/CSV coverage
