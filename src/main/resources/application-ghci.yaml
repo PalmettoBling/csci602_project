@@ -38,5 +38,8 @@ spring:
     servlet:
       load-on-startup: 1
 springdoc:
+  # api-docs and swagger-ui are switched on in application.yaml, which every
+  # profile inherits; only the render profile re-states them (it used to
+  # disable both).
   packagesToScan: edu.citadel.api
   pathsToMatch: /v1, /**

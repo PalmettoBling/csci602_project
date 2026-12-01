@@ -43,6 +43,27 @@ Tests:
 - Repoint the token-enforcement probes in `AuthEndpointsTest` from `GET /activities` to the owner-scoped history route, and replace `userListingHidesHashes` (which tested the now-removed `GET /users`) with assertions against the routes that remain.
 - Repoint `WeatherStepDefinitions` date-change step from `PUT /activities/{id}` to `PUT /users/{userId}/activities/{activityId}`.
 
+### API documentation
+
+- Document all **12** endpoints with SpringDoc OpenAPI: `GET /health`, `GET /info`, `GET /verification`, `POST /auth/register`, `POST /auth/login`, `GET`/`POST` `/users/{userId}/activities`, `GET /users/{userId}/activities/search`, `GET /users/{userId}/activity-types`, `PUT`/`DELETE` `/users/{userId}/activities/{activityId}`, and `POST /users/{userId}/activities/{activityId}/weather`. Each carries a summary, a description, and `@ApiResponses` for the statuses it actually returns — including `201` with a `Location` header, `204`, and the `422` and `502` that only the weather route can answer.
+- Add an `OpenAPI` bean (`OpenApiConfig`) titled **AI Does My Heavy Lifting API**, versioned from `info.app.version`, describing the auth flow, the ownership model and the shared error envelope, and declaring a `bearerAuth` HTTP bearer scheme with format `JWT` so Swagger UI offers an **Authorize** button.
+- Declare `bearerAuth` without applying it globally. The seven `/users/{userId}` operations each carry `@SecurityRequirement(name = "bearerAuth")`; the five public routes deliberately carry none, so a padlock in Swagger UI is a truthful map of `SecurityConfig` rather than a blanket decoration.
+- Group the operations under five described tags: Status, Verification, Authentication, Activities and Activity weather.
+- Add `@Schema(description, example)` to every field of `ActivityWriteRequest`, `RegisterRequestBody`, `LoginRequestBody`, `WeatherRequest`, `ActivityResponse`, `AuthResponse`, `UserResponse`, the shared `ApiError` envelope (`status`, `error`, `message`, `fields`), and the `ActivityWeather`, `Activity` and `User` payloads the read routes return. Examples are valid against the validation rules — `"Running"`, `45`, `2026-10-15`, `32.78`, `-79.93`, `2026-10-15T07:30:00-04:00` — and no example resembles a real credential.
+- Hide `ActivityWriteRequest.activityDateInSupportedRange` from the request schema. It is a Bean Validation assertion method, not a field a client sends, and it was being published as one.
+- Enable springdoc in every profile and pin the paths: `/swagger-ui.html` and `/v3/api-docs`, so the path the tests assert, the path `SecurityConfig` permits and the path Swagger UI fetches are one value. Sort operations by method within a tag and tags alphabetically.
+- **Re-enable springdoc in the `render` profile**, reversing the Iteration 2 hardening entry above. The deliverable asks for reachable documentation on the deployed API, and the trade is taken knowingly: what is published is a description of the API, not a way into it. Every documented route still requires a valid token and still rejects a `{userId}` that is not the token subject.
+- Narrow the documentation entries on the public allowlist in `SecurityConfig` to `/swagger-ui.html`, `/swagger-ui/**`, `/v3/api-docs` and `/v3/api-docs/**`. `/swagger-resources/**` is removed — springdoc 3.x does not serve it, so that entry only ever permitted a 404. No other route's rules changed.
+
+Tests:
+
+- Add `SwaggerDocumentationTest`, 19 tests. Coverage is derived from Spring's own `RequestMappingHandlerMapping` rather than a checked-in list of routes, so a controller method added without documentation fails the build instead of shipping undescribed.
+- Assert `/swagger-ui.html`, its redirect target and `/v3/api-docs` (plus the `swagger-config` the UI bootstraps from) all answer without a JWT.
+- Assert every mapped endpoint appears in `/v3/api-docs` with a non-empty summary and description and at least one described response, that the document describes nothing that is not mapped, that every operation is filed under a described tag, and that every payload schema field has a description and an example.
+- Assert the `bearerAuth` scheme is declared as `http`/`bearer`/`JWT`, and that the document's security requirements match the filter chain in both directions — protected operations declare it, public operations do not.
+- Assert publishing the documentation opened nothing else: all seven protected routes still answer `401` without a token, and the removed `/users`, `/activities` and `/account/**` families still do too. A count assertion keeps that matrix honest when a route is added.
+- Assert the published document contains no credential — the JWT signing secret, the datasource username, password and URL, BCrypt hash prefixes, JDBC connection strings and the password-hash field name. Failures report the property name and never the value, because this test runs in CI.
+
 ### Build
 
 - Change the `spring-boot-maven-plugin` `jvmArguments` from `-Xms2048m -Xmx4096m` to `-Xmx1024m`. This affects `mvn spring-boot:run` only — the container runs `java -jar` with `-XX:MaxRAMPercentage=75` — and stops a local run committing 2 GB of heap up front.

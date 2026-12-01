@@ -52,5 +52,27 @@ spring:
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:default}
 springdoc:
+  # Enabled in every profile, including render -- see application-render.yaml,
+  # which re-states both flags rather than relying on this block, because the
+  # earlier hardening pass turned them off there. Only the three documentation
+  # paths below are public (SecurityConfig.PUBLIC_PATHS); every other route
+  # keeps its token and ownership rules, so the generated document describes
+  # routes that a reader still has to authenticate to call.
   packagesToScan: edu.citadel.api
   pathsToMatch: /v1, /**
+  api-docs:
+    enabled: true
+    # Pinned rather than left to the default so that the path the tests assert,
+    # the path SecurityConfig permits and the path Swagger UI fetches are all
+    # one value.
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    # Operations sorted by method within a tag, so a tag reads
+    # GET/POST/PUT/DELETE rather than declaration order.
+    operationsSorter: method
+    tagsSorter: alpha
+    # Swagger UI's own "Try it out" is the only client this document needs; the
+    # petstore sample URL it otherwise offers is noise.
+    disable-swagger-default-url: true
