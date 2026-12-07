@@ -9,7 +9,25 @@ server:
     include-binding-errors: never
 spring:
   datasource:
-    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    # THERE ARE DELIBERATELY NO DEFAULTS HERE. All three come from the Render
+    # dashboard (declared `sync: false` in render.yaml) so that no connection
+    # detail for the deployed database lives in this repository.
+    #
+    # A missing variable has to fail the application startup, which is the only
+    # reason these three lines exist at all: application.yaml supplies the same
+    # keys with localhost/postgres defaults for local development, and without
+    # this override a forgotten dashboard variable would inherit those -- the
+    # public deployment would then try to reach a database on its own container
+    # with a guessable credential pair instead of refusing to boot. Same
+    # reasoning as the JWT_SECRET placeholder in application.yaml.
+    #
+    # The whole URL is taken as one value rather than assembled from host, port
+    # and database parts. That is what lets the query string be set in the
+    # dashboard -- a managed instance generally needs `?sslmode=require` -- so
+    # the SSL mode is configuration rather than something hard-coded here.
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
 security:
   cors:
     allowed-origins: ${FRONTEND_ORIGIN}
