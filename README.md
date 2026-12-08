@@ -566,17 +566,29 @@ provide a native Java runtime; `Dockerfile` builds and runs Java 25. Local app
 development does not require Docker when PostgreSQL is otherwise available.
 
 1. In Render, create a Blueprint from this GitHub repository and review the
-   resources and pricing. The free PostgreSQL plan has lifecycle/usage limits;
-   use a suitable paid plan if long-term persistence is needed.
+   resources and pricing. The Blueprint declares the two web services only --
+   the free PostgreSQL instance it used to declare expired, and the deployment
+   now uses the project's own paid database, configured in step 3.
 2. Supply `FRONTEND_ORIGIN` on the backend (the actual Static Site HTTPS origin,
    no trailing slash) and `VITE_API_BASE_URL` on the frontend (the actual Web
    Service HTTPS origin, no trailing slash). Update them if Render assigns names
    with suffixes or a custom domain is used, then redeploy both services.
-3. The Blueprint generates `JWT_SECRET` and injects database host, port, database,
-   username, and password. The `render` Spring profile constructs a JDBC URL
-   instead of using Render's non-JDBC connection URI and binds to Render's `PORT`.
-   Do not enable the test/ghci profiles in production or replace the generated
-   JWT secret with the public test keys.
+3. The Blueprint generates `JWT_SECRET`, but it no longer provisions a database.
+   The deployment points at the project's own paid PostgreSQL instance, so supply
+   `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and
+   `SPRING_DATASOURCE_PASSWORD` on the backend service. All three are declared
+   `sync: false`, so Render prompts for them and no connection detail is ever
+   committed. The URL is a full JDBC string --
+   `jdbc:postgresql://HOST:PORT/DATABASE?sslmode=require` -- rather than Render's
+   non-JDBC connection URI, and a managed instance normally requires that
+   `sslmode`. The `render` profile declares the same three keys with no defaults,
+   so a missing one fails startup instead of quietly falling back to the
+   localhost defaults in `application.yaml`. If a deploy logs
+   `IllegalArgumentException: 'url' must start with "jdbc"`, that is the symptom
+   of an unset or misspelled `SPRING_DATASOURCE_URL` -- not a malformed value.
+   The profile still binds to Render's `PORT`. Do not enable the test/ghci
+   profiles in production or replace the generated JWT secret with the public
+   test keys.
 4. Check `/health`, register/login through the public frontend, and attach weather
    to an older completed activity. Reload history to confirm persistence. Use a
    reviewed pull request into main to trigger subsequent automatic deployments.
